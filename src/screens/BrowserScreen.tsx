@@ -22,10 +22,12 @@ export default function BrowserScreen() {
     const injectedJavaScript = `
     (function() {
       const getInfo = () => {
-        const title = document.title;
+        // Tenta pegar o título real do vídeo no Youtube ou outros sites, senão cai pro genérico
+        let title = document.querySelector('h1.title, h1, .title, #title, .slim-video-information-title')?.textContent?.trim();
+        if (!title || title.length < 3) title = document.title;
+        
         const metaDescription = document.querySelector('meta[name="description"]')?.content || '';
-        // Pegamos o comecinho do body para o Gemini ter contexto caso não tenha description
-        const textContent = document.body.innerText.substring(0, 300); 
+        const textContent = document.body.innerText.substring(0, 400); 
         
         window.ReactNativeWebView.postMessage(JSON.stringify({ 
           type: 'PAGE_INFO', 
@@ -33,15 +35,47 @@ export default function BrowserScreen() {
         }));
       };
       
-      // Envia a info assim que a página carregar
+      // Primeira Carga (Múltiplas tentativas pra garantir em SPAs atrasados)
       window.onload = getInfo;
-      // Garante que tentamos enviar mesmo se onload falhar
-      setTimeout(getInfo, 2000);
+      setTimeout(getInfo, 1500);
+      setTimeout(getInfo, 4000);
+
+      // Ouvinte para SPAs (Como Youtube) que mudam a URL sem recarregar a tela
+      let lastUrl = location.href; 
+      new MutationObserver(() => {
+        const url = location.href;
+        if (url !== lastUrl) {
+          lastUrl = url;
+          setTimeout(getInfo, 1000); // Aguarda o DOM do Spa renderizar o novo vídeo
+        }
+      }).observe(document, {subtree: true, childList: true});
+
     })();
     true;
   `;
 
-    const handleMessage = (event: any) => {
+    // Estado local para segurar a categoria resolvida
+    const [pageCategory, setPageCategory] = useState<string>('Buscando...');
+
+    // Finaliza sessão quando fecha a tela
+    useEffect(() => {
+        return () => {
+            // onUnmount do BrowserScreen chama endSession passando a última categoria descoberta
+            // Usamos um callback closure para garatir que temos acesso ao state?
+            // Melhor: endSession já tem acesso aos dados iniciais, só precisa do override da category:
+            // Como hooks de ref/cleanup no onUnmount capturam state antigo, refatoramos para ref:
+        };
+    }, []);
+
+    const categoryRef = useRef('Geral');
+    useEffect(() => {
+        return () => {
+            endSession(categoryRef.current);
+        };
+    }, []); // on unmount
+
+
+    const handleMessage = async (event: any) => {
         try {
             const data = JSON.parse(event.nativeEvent.data);
             if (data.type === 'PAGE_INFO') {
@@ -49,8 +83,22 @@ export default function BrowserScreen() {
                 setPageTitle(data.payload.title || title);
                 setCurrentUrl(data.payload.url);
 
-                // TODO: Enviar data.payload para o serviço do Gemini aqui
-                // TODO: Iniciar o contador de tempo da sessão!
+                // Inicia contador imediatamente
+                startSession({
+                    url: data.payload.url,
+                    title: data.payload.title || title,
+                });
+
+                // Tenta categorizar em background com Gemini
+                setPageCategory('Analisando...');
+                const cat = await categorizeStudySession(
+                    data.payload.title || title,
+                    `${data.payload.metaDescription} ${data.payload.textContent}`
+                );
+
+                console.log('Categoria descoberta pelo Gemini:', cat);
+                categoryRef.current = cat;
+                setPageCategory(cat);
             }
         } catch (e) {
             console.error('Erro ao parsear mensagem do webview', e);
@@ -70,7 +118,7 @@ export default function BrowserScreen() {
             </View>
 
             {loading && (
-                <View style={styles.loader}>
+                <View style={styles.loader} pointerEvents="none">
                     <ActivityIndicator size="large" color="#007AFF" />
                 </View>
             )}
@@ -84,6 +132,15 @@ export default function BrowserScreen() {
                 injectedJavaScript={injectedJavaScript}
                 onMessage={handleMessage}
                 allowsBackForwardNavigationGestures
+                javaScriptEnabled={true}
+                domStorageEnabled={true}
+                allowsInlineMediaPlayback={true}
+                mediaPlaybackRequiresUserAction={false}
+                mixedContentMode="always"
+                onNavigationStateChange={(navState) => {
+                    setCurrentUrl(navState.url);
+                    if (!navState.loading) setLoading(false);
+                }}
             />
 
         </View>

@@ -32,7 +32,7 @@ Este projeto foi construído rapidamente utilizando um ecossistema Javascript mo
 Clone este repositório (ou acesse a pasta) e instale as dependências:
 
 ```bash
-cd studytrack-mvp
+cd studytrack
 npm install
 ```
 

@@ -1,14 +1,21 @@
 import * as SQLite from 'expo-sqlite';
+import { Platform } from 'react-native';
 
 // Inicializa a conexão com o banco de forma síncrona/assíncrona dependendo da versão do expo-sqlite
-// Nas versões mais recentes (14+), openDatabaseSync é o padrão
-let db: SQLite.SQLiteDatabase;
+let db: SQLite.SQLiteDatabase | null = null;
 
 export const initDatabase = async () => {
     try {
+        if (Platform.OS === 'web') {
+            console.log('Banco de dados SQLite não suportado na Web nativamente. Usando mock.');
+            return null;
+        }
+
+        console.log('[DEBUG] Mobile: Tentando abrir o banco de dados studytrack.db ...');
         db = await SQLite.openDatabaseAsync('studytrack.db');
 
         // Cria a tabela de sessões se não existir
+        console.log('[DEBUG] Mobile: Banco aberto. Tentando criar tabela sessions ...');
         await db.execAsync(`
       CREATE TABLE IF NOT EXISTS sessions (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -21,8 +28,11 @@ export const initDatabase = async () => {
     `);
 
         console.log('Banco de dados inicializado com sucesso.');
+        return db;
     } catch (error) {
-        console.error('Erro ao inicializar banco de dados:', error);
+        console.error('[CRITICAL] Erro ao inicializar banco de dados no Celular:', error);
+        // Na falha (ex: versão do Expo incompatível), deixamos passar p/ não travar o app
+        return null;
     }
 };
 

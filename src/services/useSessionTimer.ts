@@ -24,13 +24,14 @@ export function useSessionTimer() {
     };
 
     // Finaliza a sessão atual salva o log no banco
-    const endSession = () => {
+    const endSession = (finalCategory?: string) => {
         if (session && secondsElapsed > 0) {
-            console.log('Sessão Finalizada! Salvando...');
+            const saveCategory = finalCategory || session.category || 'Geral';
+            console.log('Sessão Finalizada! Salvando...', { ...session, secondsElapsed, category: saveCategory });
             saveSession(
                 session.url,
                 session.title,
-                session.category || 'Geral',
+                saveCategory,
                 secondsElapsed
             );
         }
