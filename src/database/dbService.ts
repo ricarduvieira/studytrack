@@ -92,3 +92,58 @@ export const getWeeklySummary = async () => {
         return [];
     }
 };
+
+export const getTopVisitedSites = async (limit = 5) => {
+    if (!db) return [];
+
+    try {
+        const allRows = await db.getAllAsync('SELECT url, title, durationSeconds as duration FROM sessions');
+
+        const domainMap: Record<string, { url: string, title: string, duration: number, count: number }> = {};
+
+        allRows.forEach((row: any) => {
+            try {
+                let domain = row.url;
+                if (domain.indexOf("://") > -1) {
+                    domain = domain.split('/')[2];
+                } else {
+                    domain = domain.split('/')[0];
+                }
+                domain = domain.split(':')[0];
+                domain = domain.split('?')[0];
+                if (domain.startsWith("www.")) {
+                    domain = domain.substring(4);
+                }
+
+                if (!domainMap[domain]) {
+                    domainMap[domain] = { url: row.url, title: row.title, duration: 0, count: 0 };
+                }
+                domainMap[domain].duration += row.duration;
+                domainMap[domain].count += 1;
+
+                // Keep the shortest url for the base domain
+                if (row.url.length < domainMap[domain].url.length) {
+                    domainMap[domain].url = row.url;
+                    domainMap[domain].title = row.title;
+                }
+            } catch (e) {
+                // fall back gracefully
+            }
+        });
+
+        const sorted = Object.keys(domainMap).map(domain => ({
+            domain,
+            url: domainMap[domain].url,
+            title: domainMap[domain].title,
+            duration: domainMap[domain].duration,
+            count: domainMap[domain].count
+        })).sort((a, b) => b.count - a.count); // sort by frequency
+
+        return sorted.slice(0, limit);
+
+    } catch (error) {
+        console.error('Erro ao buscar top sites:', error);
+        return [];
+    }
+};
+
